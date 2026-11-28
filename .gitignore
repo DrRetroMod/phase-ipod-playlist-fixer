@@ -5,7 +5,9 @@ build/
 *.dmg
 *.pkg
 it64
-iTunes*
+/iTunes
+iTunes10*
+iTunes-10.7*
 *.pha
 *.mp3
 *.m4a
