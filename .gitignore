@@ -1,0 +1,13 @@
+build/
+*.dSYM/
+.DS_Store
+# never commit Apple files or test material
+*.dmg
+*.pkg
+it64
+iTunes*
+*.pha
+*.mp3
+*.m4a
+*.wav
+*.aiff
