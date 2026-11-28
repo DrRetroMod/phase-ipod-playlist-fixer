@@ -12,6 +12,16 @@ Phase needs per-song "playback information". Only iTunes 10.x and older made it,
 - An iPod with Phase installed, launched at least once.
 - **Your own copy of iTunes 10.7 for Mac** (`iTunes10.7.dmg`). It's still on Apple's servers: [iTunes10.7.dmg](https://secure-appldnld.apple.com/iTunes10/041-7195.20120912.d3uzQ/iTunes10.7.dmg). You don't install it. The app only reads the analyzer out of it.
 
+## Compatibility
+
+| Setup | Status |
+|---|---|
+| Mac-formatted iPod (HFS+), synced with Finder on a modern Mac | **Tested**, works |
+| Windows-formatted iPod (FAT32), used on a Mac | **Untested**, but should work: the iTunesDB, track and playlist IDs, and Phase data are the same on both formats, and macOS reads and writes FAT32 natively |
+| Windows PC | Not supported (Mac app only) |
+
+If you try a Windows-formatted iPod, please open an issue and say whether it worked.
+
 ## How to use
 
 1. Sync your music to the iPod with Finder as usual, including a playlist for Phase (any name, up to 1000 songs).
