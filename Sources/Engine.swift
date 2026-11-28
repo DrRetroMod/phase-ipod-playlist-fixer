@@ -34,10 +34,14 @@ func run(_ tool: String, _ args: [String]) throws -> String {
     p.arguments = args
     let out = Pipe(), err = Pipe()
     p.standardOutput = out; p.standardError = err
+    // Wait with a semaphore, not waitUntilExit(): that spins the run loop, which
+    // on the main thread lets SwiftUI re-enter mid-update and abort.
+    let exited = DispatchSemaphore(value: 0)
+    p.terminationHandler = { _ in exited.signal() }
     try p.run()
     let o = out.fileHandleForReading.readDataToEndOfFile()
     let e = err.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
+    exited.wait()
     guard p.terminationStatus == 0 else {
         let msg = String(decoding: e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         throw EngineError.message("\((tool as NSString).lastPathComponent) failed: \(msg.split(separator: "\n").last ?? "")")
@@ -116,6 +120,8 @@ enum Rosetta {
         var v: Int32 = 0; var n = MemoryLayout<Int32>.size
         return sysctlbyname("hw.optional.arm64", &v, &n, nil, 0) == 0 && v == 1
     }
+    /// Runs a tiny x86_64 command, so call it off the main thread (it can take
+    /// a few seconds the first time while Rosetta translates).
     static var installed: Bool {
         !needed || (try? run("/usr/bin/arch", ["-x86_64", "/usr/bin/true"])) != nil
     }

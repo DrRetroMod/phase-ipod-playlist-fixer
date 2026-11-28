@@ -46,7 +46,7 @@ struct GuideView: View {
                  .todo)
 
             HStack {
-                Button("Check again") { m.refresh() }
+                Button("Check again") { m.refresh(); m.checkRosetta() }
                 Spacer()
                 Button("Done") { m.guideSeen(); dismiss() }.keyboardShortcut(.defaultAction)
             }

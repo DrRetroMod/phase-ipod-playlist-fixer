@@ -30,13 +30,26 @@ final class Model: ObservableObject {
         didSet { UserDefaults.standard.set(allowOverCap, forKey: "allowOverCap") }
     }
     @Published var confirmOverCap = false
-    @Published var rosettaOK = Rosetta.installed
+    @Published var rosettaOK = true          // checked in the background by start()
     private var db: ITunesDB?
 
-    init() {
+    private var started = false
+
+    /// Called once the window is up (not during init: SwiftUI must not be re-entered while building views).
+    func start() {
+        guard !started else { return }
+        started = true
         refresh()
         // show the checklist on first launch, or while setup isn't finished
         showGuide = !UserDefaults.standard.bool(forKey: "guideSeen") || !itunesReady || ipod?.hasPhase != true
+        checkRosetta()
+    }
+
+    func checkRosetta() {
+        Task.detached {
+            let ok = Rosetta.installed
+            await MainActor.run { self.rosettaOK = ok }
+        }
     }
 
     func confirmText(_ plan: SyncPlan) -> String {
@@ -57,7 +70,6 @@ final class Model: ObservableObject {
     func guideSeen() { UserDefaults.standard.set(true, forKey: "guideSeen") }
 
     func refresh() {
-        rosettaOK = Rosetta.installed
         ipods = IPod.all()
         if ipod == nil || !ipods.contains(where: { $0 == ipod }) { ipod = ipods.first }
         else { loadPlaylists() }
@@ -95,7 +107,7 @@ final class Model: ObservableObject {
 
     func prepare() {
         guard let ipod, let db, let pl = playlists.first(where: { $0.pid == playlistID }) else { return }
-        if !Rosetta.installed {
+        if !rosettaOK {
             alert = "This app needs Rosetta. Install it from Terminal with:\nsoftwareupdate --install-rosetta"
             return
         }
@@ -202,6 +214,7 @@ struct ContentView: View {
             Text(m.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .padding(14)
+        .task { m.start() }
         .sheet(isPresented: $m.showGuide) { GuideView(m: m) }
         .alert("Sync Phase songs?", isPresented: Binding(get: { m.confirm != nil }, set: { if !$0 { m.confirm = nil } }),
                presenting: m.confirm) { plan in
