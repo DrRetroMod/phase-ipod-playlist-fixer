@@ -56,7 +56,13 @@ It reads the playlist and track IDs fresh from the iPod every time, so it keeps 
 
 Needs the Xcode command-line tools. The app is universal. The icon is original artwork drawn by `tools/make_icon.swift`. The helper is x86_64 only, because it runs iTunes code.
 
-Downloaded builds aren't notarized, so the first time, right-click the app and choose **Open**.
+## Download
+
+Get the zip from [Releases](../../releases), unzip it, and move the app to Applications.
+
+The app isn't notarized by Apple, so macOS blocks it the first time. To open it anyway:
+- **macOS 15 or later:** open it once, close the warning, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**.
+- **macOS 13–14:** right-click the app and choose **Open**.
 
 ## Legal
 
