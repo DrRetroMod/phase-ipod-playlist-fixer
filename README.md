@@ -6,9 +6,11 @@ Phase needs per-song "playback information". Only iTunes 10.x and older made it,
 
 <p align="center"><img src="Resources/AppIcon.png" width="128" alt="App icon"><br><i>(screenshot)</i></p>
 
+> **On an old Intel Mac (OS X 10.10 to macOS 12)?** There is a separate download for you. **It has not been tested on an OS X 10.10 Mac**, only on a modern one. Please [open an issue](../../issues) and say whether it works.
+
 ## What you need
 
-- A Mac running macOS 13 or later. Apple silicon Macs need [Rosetta](https://support.apple.com/en-us/102527).
+- A Mac running macOS 13 or later (there is a separate version for Intel Macs with OS X 10.10 to macOS 12). Apple silicon Macs need [Rosetta](https://support.apple.com/en-us/102527).
 - An iPod with Phase installed, launched at least once.
 - **Your own copy of iTunes 10.7 for Mac** (`iTunes10.7.dmg`). It's still on Apple's servers: [iTunes10.7.dmg](https://secure-appldnld.apple.com/iTunes10/041-7195.20120912.d3uzQ/iTunes10.7.dmg). You don't install it. The app only reads the analyzer out of it.
 
@@ -18,6 +20,7 @@ Phase needs per-song "playback information". Only iTunes 10.x and older made it,
 |---|---|
 | Mac-formatted iPod (HFS+), synced with Finder on a modern Mac | **Tested**, works |
 | Windows-formatted iPod (FAT32), used on a Mac | **Untested**, but should work: the iTunesDB, track and playlist IDs, and Phase data are the same on both formats, and macOS reads and writes FAT32 natively |
+| OS X 10.10 to macOS 12, Intel Macs | Separate version, **untested on those systems**. Its results match the main app's when run on a modern Mac |
 | Windows PC | Not supported (Mac app only) |
 
 If you try a Windows-formatted iPod, please open an issue and say whether it worked.
@@ -73,6 +76,8 @@ Get the zip from [Releases](../../releases), unzip it, and move the app to Appli
 The app isn't notarized by Apple, so macOS blocks it the first time. To open it anyway:
 - **macOS 15 or later:** open it once, close the warning, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**.
 - **macOS 13–14:** right-click the app and choose **Open**.
+
+For Intel Macs with OS X 10.10 or later: `legacy/build.sh`.
 
 Tests: `tests/run.sh`. They use a made-up iPod in a temporary folder, so no real one is needed.
 

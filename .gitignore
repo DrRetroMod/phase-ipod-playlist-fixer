@@ -1,4 +1,5 @@
 build/
+build-legacy/
 *.dSYM/
 .DS_Store
 # never commit Apple files or test material

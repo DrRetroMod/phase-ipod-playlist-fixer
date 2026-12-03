@@ -80,6 +80,11 @@ func wav(silent: Bool = false) -> Data {
         let bytes = database(tracks, [all, mix, solo])
         try bytes.write(to: dbURL)
 
+        // taking the Intel part out of a universal program, without Apple's developer tools
+        func be(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).bigEndian) { Data($0) } }
+        let fat = join([be(0xcafebabe), be(2), be(7), be(3), be(48), be(3), be(0), be(0x01000007), be(3), be(51), be(4), be(0), Data("i38".utf8), Data("x64!".utf8)])
+        check(ITunesSetup.intelPart(of: fat) == Data("x64!".utf8) && ITunesSetup.intelPart(of: Data("plain file".utf8)) == Data("plain file".utf8), "Intel part extracted")
+
         // database
         let db = try ITunesDB.load(ipod: root)
         check(db.tracks.count == 5 && db.tracks[1]?.title == "Café ♪" && db.tracks[2]?.dbid == 0xBBBB000000000002, "tracks read")

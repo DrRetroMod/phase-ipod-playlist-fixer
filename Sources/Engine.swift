@@ -100,13 +100,24 @@ enum ITunesSetup {
         }
         guard fm.fileExists(atPath: exe.path) else { throw EngineError.message("Couldn't find the iTunes program in that file.") }
         let thin = tmp.appendingPathComponent("iTunes-x86_64")
-        do { try run("/usr/bin/lipo", [exe.path, "-thin", "x86_64", "-output", thin.path]) }
-        catch { try fm.copyItem(at: exe, to: thin) }   // already a thin x86_64 file
+        try intelPart(of: Data(contentsOf: exe, options: .mappedIfSafe)).write(to: thin)
         guard try verify(thin) else {
             throw EngineError.message("This isn't iTunes 10.7. This app needs exactly iTunes 10.7 for Mac (iTunes10.7.dmg).")
         }
         try? fm.removeItem(at: Paths.itunes)
         try fm.moveItem(at: thin, to: Paths.itunes)
+    }
+
+    /// The x86_64 part of a universal program (or the file itself if it isn't universal).
+    /// Done here because /usr/bin/lipo only works with Apple's developer tools installed.
+    static func intelPart(of d: Data) -> Data {
+        func be(_ o: Int) -> Int { d.dropFirst(o).prefix(4).reduce(0) { $0 << 8 | Int($1) } }
+        guard d.count > 8, be(0) == 0xcafebabe, be(4) < 16 else { return d }
+        for i in 0..<be(4) where be(8 + i * 20) == 0x01000007 {
+            let start = be(16 + i * 20), size = be(20 + i * 20)
+            if start + size <= d.count { return Data(d.dropFirst(start).prefix(size)) }
+        }
+        return d
     }
 
     private static func extract(pkg: URL, into tmp: URL) throws -> URL {
