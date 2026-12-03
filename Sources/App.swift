@@ -31,7 +31,9 @@ final class Model: ObservableObject {
     }
     @Published var confirmOverCap = false
     @Published var rosettaOK = true          // checked in the background by start()
+    @Published var warning: String?          // Phase points at a playlist that is gone
     private var db: ITunesDB?
+    private var dbDate: Date?                // when the loaded database was written
 
     private var started = false
 
@@ -64,7 +66,7 @@ final class Model: ObservableObject {
         if allowOverCap && plan.usable > Sync.songCap {
             t += "\n\nMore than \(Sync.songCap) songs is untested: Phase may ignore the extra songs or misbehave."
         }
-        return t + "\n\nPhase will use this playlist. The current Phase Library is backed up first."
+        return t + "\n\nLet Finder finish syncing the iPod first. Phase will use this playlist. The current Phase Library is backed up first."
     }
 
     func guideSeen() { UserDefaults.standard.set(true, forKey: "guideSeen") }
@@ -77,15 +79,34 @@ final class Model: ObservableObject {
     }
 
     private func loadPlaylists() {
-        playlists = []; playlistID = nil; db = nil
+        let chosen = playlistID
+        playlists = []; playlistID = nil; db = nil; warning = nil
+        dbDate = databaseDate()
         guard let ipod else { return }
         do {
             let d = try ITunesDB.load(ipod: ipod.url)
             db = d
             playlists = d.playlists.filter { !$0.isLibrary && !$0.items.isEmpty }
-            playlistID = (playlists.first { $0.name.caseInsensitiveCompare("Phase Music") == .orderedSame } ?? playlists.first)?.pid
+            let inUse = (try? PhaseLibrary.read(ipod.phaseData.appendingPathComponent("Phase Library")))??.playlistID
+            playlistID = Sync.preferredPlaylist(playlists, chosen: chosen, inUse: inUse)
+            if let inUse, !d.playlists.contains(where: { $0.pid == inUse }) {
+                warning = "The playlist Phase was using is no longer on this iPod. Choose a playlist and sync again."
+            }
             status = ipod.hasPhase ? "Ready." : "Open Phase on the iPod once first, then click ↻."
         } catch { status = error.localizedDescription }
+    }
+
+    private func databaseDate() -> Date? {
+        guard let dir = ipod?.url.appendingPathComponent("iPod_Control/iTunes") else { return nil }
+        return ["iTunesCDB", "iTunesDB"].compactMap {
+            (try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent($0).path))?[.modificationDate] as? Date
+        }.max()
+    }
+
+    /// When the window comes back to the front: reload only if the iPod or its database changed.
+    func refreshIfChanged() {
+        guard started, !busy, confirm == nil else { return }
+        if IPod.all() != ipods || databaseDate() != dbDate { refresh() }
     }
 
     func chooseITunes() {
@@ -106,8 +127,19 @@ final class Model: ObservableObject {
     }
 
     func prepare() {
-        guard let ipod, let db, let pl = playlists.first(where: { $0.pid == playlistID }) else { return }
+        let wanted = playlists.first { $0.pid == playlistID }
+        refresh()                            // Finder may have synced since the list was read
+        guard let ipod, let db, let wanted else { return }
+        guard let pl = playlists.first(where: { $0.pid == wanted.pid }) else {
+            alert = "“\(wanted.name)” is no longer on the iPod. Choose a playlist again."
+            return
+        }
+        guard ipod.hasPhase else {
+            alert = "Phase hasn't been opened on this iPod yet. Open it once on the iPod, then reconnect and sync again."
+            return
+        }
         if !rosettaOK {
+            checkRosetta()                   // in case it was installed since
             alert = "This app needs Rosetta. Install it from Terminal with:\nsoftwareupdate --install-rosetta"
             return
         }
@@ -122,14 +154,16 @@ final class Model: ObservableObject {
             do {
                 let r = try await Sync.execute(plan) { done, total, what in
                     Task { @MainActor in
+                        guard self.busy else { return }      // a late update must not replace "Done"
                         self.progress = total == 0 ? 1 : Double(done) / Double(total)
                         self.status = total == 0 ? what : "\(done)/\(total)  \(what)"
                     }
                 }
                 await MainActor.run {
                     self.busy = false; self.progress = 1
-                    self.status = "Done: \(r.written) songs added" + (r.failed.isEmpty ? "." : ", \(r.failed.count) failed.")
-                        + " Eject the iPod, then play."
+                    self.warning = nil
+                    self.status = "Done: “\(plan.playlist.name)” has \(plan.usable - r.failed.count) songs ready (\(r.written) new"
+                        + (r.failed.isEmpty ? ")." : ", \(r.failed.count) failed).") + " Eject the iPod, then play."
                     if !r.failed.isEmpty {
                         self.alert = "These songs couldn't be analyzed:\n" +
                             r.failed.prefix(15).map { "• \($0.0): \($0.1)" }.joined(separator: "\n")
@@ -145,19 +179,19 @@ final class Model: ObservableObject {
         guard let ipod else { return }
         do {
             let n = try Sync.clearSongData(ipod)
-            status = "Removed \(n) song files. Saves were not touched."
+            refresh(); status = "Removed \(n) song files. Saves were not touched."
         } catch { alert = error.localizedDescription }
     }
 
     func restore() {
         guard let ipod else { return }
-        do { _ = try Sync.restoreLatestBackup(ipod); status = "Previous Phase Library restored." }
+        do { _ = try Sync.restoreLatestBackup(ipod); refresh(); status = "Previous Phase Library restored." }
         catch { alert = error.localizedDescription }
     }
 
     func eject() {
         guard let ipod else { return }
-        do { try NSWorkspace.shared.unmountAndEjectDevice(at: ipod.url); status = "Ejected. You can unplug the iPod."; refresh() }
+        do { try NSWorkspace.shared.unmountAndEjectDevice(at: ipod.url); refresh(); status = "Ejected. You can unplug the iPod." }
         catch { alert = error.localizedDescription }
     }
 }
@@ -211,10 +245,15 @@ struct ContentView: View {
                     .menuStyle(.borderlessButton).fixedSize().disabled(m.busy || m.ipod == nil)
             }
             if m.busy { ProgressView(value: m.progress) }
-            Text(m.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            if let w = m.warning {
+                Label(w, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(m.status).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
         .padding(14)
         .task { m.start() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in m.refreshIfChanged() }
         .sheet(isPresented: $m.showGuide) { GuideView(m: m) }
         .alert("Sync Phase songs?", isPresented: Binding(get: { m.confirm != nil }, set: { if !$0 { m.confirm = nil } }),
                presenting: m.confirm) { plan in

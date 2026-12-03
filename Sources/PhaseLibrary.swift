@@ -30,7 +30,7 @@ struct PhaseLibrary {
         guard tag(b, o) == "mhlr" else { throw Failure.corrupt }
         let n = Int(le32(b, o + 8)); o += Int(le32(b, o + 4))
         for _ in 0..<n {
-            guard o + 0x24 <= b.count, tag(b, o) == "mhrd" else { throw Failure.corrupt }
+            guard o + 0x24 <= b.count, tag(b, o) == "mhrd", le32(b, o + 8) > 0 else { throw Failure.corrupt }
             let r = Record(index: le32(b, o + 16), dbid: le64(b, o + 20), folder: le32(b, o + 28), size: le32(b, o + 32))
             lib.records[r.dbid] = r
             o += Int(le32(b, o + 8))

@@ -26,14 +26,14 @@ If you try a Windows-formatted iPod, please open an issue and say whether it wor
 
 1. Sync your music to the iPod with Finder as usual, including a playlist for Phase (any name, up to 1000 songs).
 2. Open the app and click **Choose…** to select `iTunes10.7.dmg`. You only do this once.
-3. Pick your iPod and the playlist, then click **Sync Phase songs**.
+3. Let Finder finish syncing. Then pick your iPod and the playlist, and click **Sync Phase songs**.
 4. Click **Eject**, then play.
 
 After later syncs, run it again. Only new songs get analyzed, at about 2 seconds per song.
 
 The **⋯** menu has:
 - **Clear Phase song data…**: deletes the generated song files and the Phase Library. Your saves and scores are kept.
-- **Restore previous Phase Library**: every sync backs up the previous Library first.
+- **Restore previous Phase Library**: every sync that changes the Library backs up the old one first.
 - **Allow more than 1000 songs (untested)**: see below.
 
 **Song limit:** Phase is documented (2007, iTunes 7.5) to support up to **1000 songs**, so only the first 1000 songs of a playlist are used. The limit can't be checked in code: the game is encrypted, and iTunes' Phase code has no explicit check. For the curious, **⋯ ▸ Allow more than 1000 songs (untested)** lifts the cap. Nobody knows yet whether Phase ignores the extra songs, slows down or crashes. If you try it, please report back.
@@ -53,7 +53,7 @@ The app:
 
 1. Pulls the `iTunes` executable out of your iTunes 10.7 installer and checks its SHA-256. Nothing is decrypted; Apple's installer isn't encrypted.
 2. Decodes each song with macOS's own AudioToolbox to 16-bit mono, which is what iTunes analyzed.
-3. Runs iTunes' own Phase analyzer on it, in a small x86_64 helper (`helper/phase_analyze.c`). The helper loads the analyzer code from your iTunes copy and calls it. Output matches iTunes 10.7 byte for byte, given identical decoded audio.
+3. Runs iTunes' own Phase analyzer on it, in a small x86_64 helper (`helper/phase_analyze.c`). The helper loads the analyzer code from your iTunes copy and calls it. Compared with files old iTunes made for three songs, one came out byte-identical and two had the same size but different contents, probably because today's MP3 decoder differs slightly. Songs made this way play in Phase.
 4. Writes the song files and a new Phase Library to the iPod, using iTunes' folder and numbering rules. The old Library is backed up in `~/Library/Application Support/Phase Playlist Fixer/backups`.
 
 It reads the playlist and track IDs fresh from the iPod every time, so it keeps working when IDs change (a new computer or library). The data files aren't tied to a particular iPod.
@@ -73,6 +73,8 @@ Get the zip from [Releases](../../releases), unzip it, and move the app to Appli
 The app isn't notarized by Apple, so macOS blocks it the first time. To open it anyway:
 - **macOS 15 or later:** open it once, close the warning, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**.
 - **macOS 13–14:** right-click the app and choose **Open**.
+
+Tests: `tests/run.sh`. They use a made-up iPod in a temporary folder, so no real one is needed.
 
 ## Legal
 

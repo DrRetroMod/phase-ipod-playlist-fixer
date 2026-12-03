@@ -2,8 +2,13 @@ import CryptoKit
 import Foundation
 
 enum EngineError: LocalizedError {
-    case message(String)
-    var errorDescription: String? { if case .message(let m) = self { return m }; return nil }
+    case message(String), crashed(String)
+    var errorDescription: String? {
+        switch self {
+        case .message(let m): return m
+        case .crashed(let tool): return "\(tool) stopped unexpectedly"
+        }
+    }
 }
 
 /// Where the app keeps the user's extracted iTunes executable, staging and backups.
@@ -39,9 +44,14 @@ func run(_ tool: String, _ args: [String]) throws -> String {
     let exited = DispatchSemaphore(value: 0)
     p.terminationHandler = { _ in exited.signal() }
     try p.run()
+    // drain both pipes at once: a tool blocks if either one fills up
+    var e = Data()
+    let errRead = DispatchGroup()
+    DispatchQueue.global().async(group: errRead) { e = err.fileHandleForReading.readDataToEndOfFile() }
     let o = out.fileHandleForReading.readDataToEndOfFile()
-    let e = err.fileHandleForReading.readDataToEndOfFile()
+    errRead.wait()
     exited.wait()
+    guard p.terminationReason == .exit else { throw EngineError.crashed((tool as NSString).lastPathComponent) }
     guard p.terminationStatus == 0 else {
         let msg = String(decoding: e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         throw EngineError.message("\((tool as NSString).lastPathComponent) failed: \(msg.split(separator: "\n").last ?? "")")
@@ -176,8 +186,9 @@ enum Sync {
         // keep records whose song still exists on the iPod (drops ones orphaned by a re-sync)
         var keep = (old?.records ?? [:]).filter { liveIDs.contains($0.key) }
         var todo: [SyncPlan.Song] = [], skipped: [(String, String)] = [], usable = 0
+        var seen = Set<UInt64>()                    // a playlist can hold the same song twice
         for tid in playlist.items {
-            guard let t = db.tracks[tid], !t.location.isEmpty else { continue }
+            guard let t = db.tracks[tid], !t.location.isEmpty, seen.insert(t.dbid).inserted else { continue }
             let name = "\(t.artist.isEmpty ? "?" : t.artist) – \(t.title.isEmpty ? "?" : t.title)"
             let file = ipod.url.appendingPathComponent(t.location.split(separator: ":").joined(separator: "/"))
             if !audioTypes.contains(file.pathExtension.lowercased()) { skipped.append((name, "not a music file")); continue }
@@ -197,6 +208,24 @@ enum Sync {
                         usable: allowOverCap ? usable : min(usable, songCap), oldLibrary: old)
     }
 
+    /// Which playlist to preselect: the one already chosen, else the one Phase uses now,
+    /// else "Phase Music", else the first.
+    static func preferredPlaylist(_ all: [ITunesDB.Playlist], chosen: UInt64?, inUse: UInt64?) -> UInt64? {
+        for pid in [chosen, inUse] { if let pid, all.contains(where: { $0.pid == pid }) { return pid } }
+        return (all.first { $0.name.caseInsensitiveCompare("Phase Music") == .orderedSame } ?? all.first)?.pid
+    }
+
+    /// Finder may have rewritten the iPod's database since the plan was made.
+    static func checkStillCurrent(_ plan: SyncPlan) throws {
+        let now = try ITunesDB.load(ipod: plan.ipod.url).playlists.first { $0.pid == plan.playlist.pid }
+        guard let now else {
+            throw EngineError.message("“\(plan.playlist.name)” is no longer on the iPod. Let Finder finish syncing, then choose a playlist again. Nothing was changed.")
+        }
+        guard now.items == plan.playlist.items else {
+            throw EngineError.message("“\(plan.playlist.name)” changed on the iPod during the sync. Let Finder finish, then sync again. Nothing was changed.")
+        }
+    }
+
     /// Decode with AudioToolbox, then run the iTunes analyzer helper. Returns the pha size.
     static func analyze(_ song: SyncPlan.Song, to out: URL) throws -> UInt32 {
         guard let helper = Paths.helper else { throw EngineError.message("The app is missing its analyzer helper.") }
@@ -207,9 +236,9 @@ enum Sync {
         catch { throw EngineError.message("can't decode (protected or unsupported file)") }
         try fm.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
         let part = out.appendingPathExtension("part")
-        try run(helper.path, [Paths.itunes.path, wav.path, part.path])
-        _ = try? fm.removeItem(at: out)
-        try fm.moveItem(at: part, to: out)
+        do { try run(helper.path, [Paths.itunes.path, wav.path, part.path]) }
+        catch EngineError.crashed { throw EngineError.message("no notes found (is the song silent?)") }
+        try replace(out, with: part)
         return UInt32((try fm.attributesOfItem(atPath: out.path)[.size] as? Int) ?? 0)
     }
 
@@ -245,6 +274,8 @@ enum Sync {
             }
         }
 
+        try checkStillCurrent(plan)
+
         // build the new Library
         var lib = PhaseLibrary(playlistID: plan.playlist.pid,
                                nextIndex: max(plan.oldLibrary?.nextIndex ?? 0, PhaseLibrary.firstIndex),
@@ -256,34 +287,51 @@ enum Sync {
             lib.nextIndex += 1
         }
 
+        // nothing new and already using this playlist: leave the iPod alone
+        let newLibrary = lib.serialized()
+        let libURL = plan.ipod.phaseData.appendingPathComponent("Phase Library")
+        if made.isEmpty, (try? Data(contentsOf: libURL)) == newLibrary {
+            try? fm.removeItem(at: stage)
+            return (0, failed, nil)
+        }
+
         // write: song files first, Library last (each via a temporary name)
         progress(done, plan.todo.count, "Writing to the iPod…")
         let dataDir = plan.ipod.phaseData
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        var backup: URL? = nil
-        let libURL = dataDir.appendingPathComponent("Phase Library")
-        if fm.fileExists(atPath: libURL.path) {
-            let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
-            let b = Paths.backups(plan.ipod.key).appendingPathComponent(f.string(from: Date()))
-            try fm.createDirectory(at: b, withIntermediateDirectories: true)
-            try fm.copyItem(at: libURL, to: b.appendingPathComponent("Phase Library"))
-            backup = b
-        }
+        let backup = try backUpLibrary(plan.ipod)
         for (song, _) in made {
             let rel = PhaseLibrary.relativePath(dbid: song.track.dbid)
             let dst = dataDir.appendingPathComponent(rel), tmp = dst.appendingPathExtension("part")
             try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: tmp)
             try fm.copyItem(at: stage.appendingPathComponent(rel), to: tmp)
-            _ = try? fm.removeItem(at: dst)
-            try fm.moveItem(at: tmp, to: dst)
+            try replace(dst, with: tmp)
         }
         let tmpLib = libURL.appendingPathExtension("part")
-        try lib.serialized().write(to: tmpLib)
-        _ = try? fm.removeItem(at: libURL)
-        try fm.moveItem(at: tmpLib, to: libURL)
+        try newLibrary.write(to: tmpLib)
+        try replace(libURL, with: tmpLib)
         try? fm.removeItem(at: stage)
         return (made.count, failed, backup)
+    }
+
+    /// Swap a finished file into place in one step, so there is never a moment without one.
+    private static func replace(_ dst: URL, with tmp: URL) throws {
+        guard rename(tmp.path, dst.path) == 0 else {
+            throw EngineError.message("Couldn't write \(dst.lastPathComponent): \(String(cString: strerror(errno)))")
+        }
+    }
+
+    /// Copy the iPod's current Phase Library to this Mac. Returns nil if there isn't one.
+    private static func backUpLibrary(_ ipod: IPod) throws -> URL? {
+        let fm = FileManager.default
+        let lib = ipod.phaseData.appendingPathComponent("Phase Library")
+        guard fm.fileExists(atPath: lib.path) else { return nil }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        let b = Paths.backups(ipod.key).appendingPathComponent(f.string(from: Date()))
+        try fm.createDirectory(at: b, withIntermediateDirectories: true)
+        try fm.copyItem(at: lib, to: b.appendingPathComponent("Phase Library"))
+        return b
     }
 
     /// Delete generated song data only: Phase Data/F### folders and the Phase Library.
@@ -293,13 +341,7 @@ enum Sync {
         let fm = FileManager.default
         let dir = ipod.phaseData
         guard fm.fileExists(atPath: dir.path) else { return 0 }
-        let lib = dir.appendingPathComponent("Phase Library")
-        if fm.fileExists(atPath: lib.path) {
-            let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
-            let b = Paths.backups(ipod.key).appendingPathComponent(f.string(from: Date()))
-            try fm.createDirectory(at: b, withIntermediateDirectories: true)
-            try fm.copyItem(at: lib, to: b.appendingPathComponent("Phase Library"))
-        }
+        _ = try backUpLibrary(ipod)
         var removed = 0
         for name in try fm.contentsOfDirectory(atPath: dir.path) {
             let u = dir.appendingPathComponent(name)
@@ -324,9 +366,9 @@ enum Sync {
         let src = dir.appendingPathComponent(last).appendingPathComponent("Phase Library")
         let dst = ipod.phaseData.appendingPathComponent("Phase Library"), tmp = dst.appendingPathExtension("part")
         try? fm.removeItem(at: tmp)
+        try fm.createDirectory(at: ipod.phaseData, withIntermediateDirectories: true)
         try fm.copyItem(at: src, to: tmp)
-        _ = try? fm.removeItem(at: dst)
-        try fm.moveItem(at: tmp, to: dst)
+        try replace(dst, with: tmp)
         try fm.removeItem(at: dir.appendingPathComponent(last))
         return src
     }
