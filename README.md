@@ -1,4 +1,4 @@
-# Phase (iPod Game) Playlist Fixer — unofficial
+<h1><img src="Resources/AppIcon.png" width="56" height="56" align="absmiddle" alt=""> Phase (iPod Game) Playlist Fixer — unofficial</h1>
 
 Play your own music in **Phase**, the 2007 iPod click-wheel rhythm game by Harmonix, without old iTunes.
 
