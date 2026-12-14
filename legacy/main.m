@@ -425,6 +425,9 @@ static void restoreLibrary(NSString *root, NSString *key) {
     [window center];
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    NSNotificationCenter *center = [NSWorkspace sharedWorkspace].notificationCenter;
+    [center addObserver:self selector:@selector(volumesChanged:) name:NSWorkspaceDidMountNotification object:nil];
+    [center addObserver:self selector:@selector(volumesChanged:) name:NSWorkspaceDidUnmountNotification object:nil];
     [self refresh];
     if (!isITunes107([NSData dataWithContentsOfFile:itunesPath()])) [self help];
 }
@@ -443,7 +446,7 @@ static void restoreLibrary(NSString *root, NSString *key) {
     return [a runModal] == NSAlertFirstButtonReturn;
 }
 - (void)help {
-    [self say:@"Getting started" text:@"1. Open Phase on your iPod once.\n\n2. Optional: make a “Phase Music” playlist in iTunes. Any playlist works. Phase uses up to 1000 songs, 30 seconds to 30 minutes each.\n\n3. Sync the iPod with iTunes and let it finish. Turn on “Enable disk use” for the iPod in iTunes.\n\n4. Download iTunes10.7.dmg (More menu) and pick it with Choose…. You don't install it.\n\n5. Click “Sync Phase songs”, then Eject. Do it again when you add songs.\n\nNote: this version has not been tested on an OS X 10.10 Mac. Please report how it goes on GitHub." button:nil];
+    [self say:@"Getting started" text:@"1. Open Phase on your iPod once.\n\n2. Optional: make a “Phase Music” playlist in iTunes. Any playlist works. Phase uses up to 1000 songs, 30 seconds to 30 minutes each.\n\n3. Sync the iPod with iTunes and let it finish. Turn on “Enable disk use” for the iPod in iTunes.\n\n4. Download iTunes10.7.dmg (More menu) and pick it with Choose…. You don't install it.\n\n5. Click “Sync Phase songs”, then Eject. Do it again when you add songs." button:nil];
 }
 
 - (NSString *)root { return ipods.selectedItem.representedObject; }
@@ -460,6 +463,13 @@ static void restoreLibrary(NSString *root, NSString *key) {
     eject.enabled = more.enabled = !busy;
     bar.hidden = !busy;
 }
+- (void)volumesChanged:(NSNotification *)note {
+    // Busy operations rescan on completion.
+    [self performSelector:@selector(refreshWhenIdle) withObject:nil afterDelay:0];
+}
+- (void)refreshWhenIdle {
+    if (!busy) [self refresh];
+}
 - (void)refresh {
     NSString *was = [[self.root retain] autorelease];
     [ipods removeAllItems];
@@ -473,7 +483,7 @@ static void restoreLibrary(NSString *root, NSString *key) {
     NSNumber *was = [[lists.selectedItem.representedObject retain] autorelease];
     [lists removeAllItems];
     [db release]; db = nil;
-    status.stringValue = @"Connect your iPod (with disk use on) and click Refresh.";
+    status.stringValue = @"Connect your iPod with disk use enabled.";
     if (self.root) @try {
         db = [loadDB(self.root) retain];
         NSNumber *used = readLibrary(self.root)[@"pid"];
@@ -500,7 +510,7 @@ static void restoreLibrary(NSString *root, NSString *key) {
         @try { msg = work(); } @catch (NSException *e) { bad = e.reason; }
         dispatch_async(dispatch_get_main_queue(), ^{
             busy = NO;
-            [self loadLists];
+            [self refresh];
             if (bad) [self say:@"That didn't work" text:bad button:nil];
             else if ([msg rangeOfString:@"\n"].length) { status.stringValue = [msg componentsSeparatedByString:@"\n"][0]; [self say:@"Some songs were left out" text:msg button:nil]; }
             else status.stringValue = msg;

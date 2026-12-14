@@ -75,7 +75,7 @@ final class Model: ObservableObject {
         ipods = IPod.all()
         if ipod == nil || !ipods.contains(where: { $0 == ipod }) { ipod = ipods.first }
         else { loadPlaylists() }
-        if ipods.isEmpty { status = "Connect your iPod (disk mode) and click ↻." }
+        if ipods.isEmpty { status = "Connect your iPod with disk mode enabled." }
     }
 
     private func loadPlaylists() {
@@ -103,9 +103,11 @@ final class Model: ObservableObject {
         }.max()
     }
 
-    /// When the window comes back to the front: reload only if the iPod or its database changed.
+    var refreshBlocked: Bool { busy || confirm != nil || confirmClear }
+
+    /// Check on activation, volume changes and after a protected operation ends.
     func refreshIfChanged() {
-        guard started, !busy, confirm == nil else { return }
+        guard started, !refreshBlocked else { return }
         if IPod.all() != ipods || databaseDate() != dbDate { refresh() }
     }
 
@@ -254,6 +256,11 @@ struct ContentView: View {
         .padding(14)
         .task { m.start() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in m.refreshIfChanged() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in m.refreshIfChanged() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in m.refreshIfChanged() }
+        .onChange(of: m.refreshBlocked) { blocked in
+            if !blocked { m.refreshIfChanged() }
+        }
         .sheet(isPresented: $m.showGuide) { GuideView(m: m) }
         .alert("Sync Phase songs?", isPresented: Binding(get: { m.confirm != nil }, set: { if !$0 { m.confirm = nil } }),
                presenting: m.confirm) { plan in

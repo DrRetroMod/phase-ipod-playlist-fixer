@@ -6,7 +6,12 @@ Phase needs per-song "playback information". Only iTunes 10.x and older made it,
 
 <p align="center"><img src="Resources/AppIcon.png" width="128" alt="App icon"><br><i>(screenshot)</i></p>
 
-> **On an old Intel Mac (OS X 10.10 to macOS 12)?** There is a separate download for you. **It has not been tested on an OS X 10.10 Mac**, only on a modern one. Please [open an issue](../../issues) and say whether it works.
+**[Download the latest release](../../releases/latest)**
+
+- **macOS 13 or later** — Apple silicon and Intel Macs
+- **OS X 10.10 through macOS 12** — older Intel Macs
+
+The app checks for iPods at startup and refreshes automatically when an iPod mounts or disconnects. You can still refresh manually after syncing.
 
 ## What you need
 
@@ -20,7 +25,7 @@ Phase needs per-song "playback information". Only iTunes 10.x and older made it,
 |---|---|
 | Mac-formatted iPod (HFS+), synced with Finder on a modern Mac | **Tested**, works |
 | Windows-formatted iPod (FAT32), used on a Mac | **Untested**, but should work: the iTunesDB, track and playlist IDs, and Phase data are the same on both formats, and macOS reads and writes FAT32 natively |
-| OS X 10.10 to macOS 12, Intel Macs | Separate version, **untested on those systems**. Its results match the main app's when run on a modern Mac |
+| OS X 10.10 to macOS 12, Intel Macs | Separate download for older Intel Macs, tested by a community member |
 | Windows PC | Not supported (Mac app only) |
 
 If you try a Windows-formatted iPod, please open an issue and say whether it worked.
