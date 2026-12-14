@@ -1,4 +1,4 @@
-// PhaseSync for old Intel Macs (OS X 10.10 and later).
+// Phase (iPod Game) Playlist Fixer for old Intel Macs (OS X 10.10 and later).
 // Same file formats, rules and analyzer helper as the main app, in plain AppKit because
 // SwiftUI and the Swift runtime don't exist there. Manual memory management: current
 // tools can't build ARC code for 10.10.
@@ -398,12 +398,12 @@ static void restoreLibrary(NSString *root, NSString *key) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     NSMenu *bar0 = [[[NSMenu alloc] init] autorelease], *m = [[[NSMenu alloc] init] autorelease];
-    [m addItemWithTitle:@"Quit PhaseSync" action:@selector(terminate:) keyEquivalent:@"q"];
+    [m addItemWithTitle:@"Quit Phase Playlist Fixer" action:@selector(terminate:) keyEquivalent:@"q"];
     [bar0 addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = m;
     NSApp.mainMenu = bar0;
 
     window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 240) styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask backing:NSBackingStoreBuffered defer:NO];
-    window.title = @"PhaseSync";
+    window.title = @"Phase (iPod Game) Playlist Fixer";
     window.releasedWhenClosed = NO;
     itunes = [self label:@"" frame:NSMakeRect(16, 202, 240, 18)];
     choose = [self button:@"Choose…" frame:NSMakeRect(290, 194, 100, 32) action:@selector(choose:)];
