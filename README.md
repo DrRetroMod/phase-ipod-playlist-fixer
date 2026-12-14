@@ -1,6 +1,8 @@
-<h1><img src="Resources/AppIcon.png" width="56" height="56" align="absmiddle" alt=""> Phase (iPod Game) Playlist Fixer — unofficial</h1>
+<h1><img src="Resources/AppIcon.png" width="56" height="56" align="absmiddle" alt=""> PhaseSync</h1>
 
-Play your own music in **Phase**, the 2007 iPod click-wheel rhythm game by Harmonix, without old iTunes.
+**Phase (iPod Game) Playlist Fixer**
+
+PhaseSync is an unofficial Mac app that lets you play your own music in **Phase**, the 2007 iPod click-wheel rhythm game by Harmonix, without old iTunes.
 
 Phase needs per-song "playback information". Only iTunes 10.x and older made it, during sync. Finder and the Music app don't, so songs show up in Phase as "needs encoding" and never play. This app makes that data on a modern Mac, for any playlist.
 
@@ -72,7 +74,7 @@ It reads the playlist and track IDs fresh from the iPod every time, so it keeps 
 ## Building
 
 ```
-./build.sh          # → build/Phase (iPod Game) Playlist Fixer.app (ad-hoc signed)
+./build.sh          # → build/PhaseSync.app (ad-hoc signed)
 ```
 
 Needs the Xcode command-line tools. The app is universal. The icon is original artwork drawn by `tools/make_icon.swift`. The helper is x86_64 only, because it runs iTunes code.

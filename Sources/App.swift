@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 @main
 struct PlaylistFixerApp: App {
     var body: some Scene {
-        WindowGroup("Phase (iPod Game) Playlist Fixer") {
+        WindowGroup("PhaseSync") {
             ContentView().frame(width: 360)
         }
         .windowResizability(.contentSize)
@@ -281,7 +281,7 @@ struct ContentView: View {
         } message: {
             Text("Deletes the generated song files and the Phase Library on the iPod. Your saves and scores are kept. Songs are analyzed again on the next sync.")
         }
-        .alert("Phase Playlist Fixer", isPresented: Binding(get: { m.alert != nil }, set: { if !$0 { m.alert = nil } })) {
+        .alert("PhaseSync", isPresented: Binding(get: { m.alert != nil }, set: { if !$0 { m.alert = nil } })) {
             Button("OK") {}
         } message: { Text(m.alert ?? "") }
     }
