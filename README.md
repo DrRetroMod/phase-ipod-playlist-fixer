@@ -4,7 +4,10 @@ Play your own music in **Phase**, the 2007 iPod click-wheel rhythm game by Harmo
 
 Phase needs per-song "playback information". Only iTunes 10.x and older made it, during sync. Finder and the Music app don't, so songs show up in Phase as "needs encoding" and never play. This app makes that data on a modern Mac, for any playlist.
 
-<p align="center"><img src="Resources/AppIcon.png" width="128" alt="App icon"><br><i>(screenshot)</i></p>
+<p align="center">
+  <img src="docs/images/phase-title.jpg" width="45%" alt="Phase title screen with the slogan Your Music Is the Game">
+  <img src="docs/images/phase-gameplay.jpg" width="45%" alt="Phase gameplay with notes approaching three targets and a 5× multiplier">
+</p>
 
 **[Download the latest release](../../releases/latest)**
 
